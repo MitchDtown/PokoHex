@@ -13,6 +13,8 @@ public partial class VillagerEditor : UserControl
     private int SelectedVillager = -1;
     private int[] Areas = [];
 
+    public event Action<int, short, short, short>? NavigateToHomeRequested;
+
     public VillagerEditor() => InitializeComponent();
 
     public bool HasChanges
@@ -110,6 +112,7 @@ public partial class VillagerEditor : UserControl
             GB_Details.Text = "Villager";
             PB_Villager.Image = null;
             L_Home.Text = L_Gifts.Text = L_Index.Text = string.Empty;
+            B_GoToMap.Enabled = false;
             Loading = true;
             NUD_Friendship.Value = 0;
             CHK_NameConversation.Checked = false;
@@ -127,6 +130,7 @@ public partial class VillagerEditor : UserControl
         L_Gifts.Text = $"Thank points: {villager.ThankPoints}\r\nPresent level received: {villager.ReceivedPresentLevel}\r\nWaiting for a present: {(villager.WaitingForPresent ? "Yes" : "No")}";
         var home = villager.Home;
         L_Home.Text = home.Type == 0 ? "No home assigned." : $"{GetAreaName(home.StageId)}\r\nHome ID: {home.UniqueId}\r\nLast home block: {home.BlockX}, {home.BlockY}, {home.BlockZ}";
+        B_GoToMap.Enabled = home.Type != 0 && home.BlockX >= 0 && home.BlockY >= 0 && home.BlockZ >= 0;
         Loading = false;
     }
 
@@ -171,6 +175,17 @@ public partial class VillagerEditor : UserControl
         TextRenderer.DrawText(e.Graphics, villager.Display, e.Font ?? LB_Villagers.Font, bounds, e.ForeColor,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         e.DrawFocusRectangle();
+    }
+
+    private void B_GoToMap_Click(object sender, EventArgs e)
+    {
+        if (SAV == null || SelectedVillager < 0)
+            return;
+        var home = SAV.Villagers[SelectedVillager].Home;
+        if (home.Type == 0)
+            return;
+        SaveChanges();
+        NavigateToHomeRequested?.Invoke(home.StageId, home.BlockX, home.BlockY, home.BlockZ);
     }
 
     private void B_Set_Click(object sender, EventArgs e)

@@ -60,6 +60,44 @@ public partial class MapEditor : UserControl
         }
     }
 
+    public bool NavigateToHome(int areaId, short x, short y, short z)
+    {
+        if (SAV == null)
+            return false;
+        var areaIndex = Array.IndexOf(SAV.StageIds, areaId);
+        if (areaIndex < 0 || x < 0 || z < 0)
+            return false;
+
+        if (CB_Area.SelectedIndex != areaIndex)
+            CB_Area.SelectedIndex = areaIndex;
+        else if (Stage == null)
+            LoadArea();
+
+        if (Stage == null)
+            return false;
+        var chunk = ((z >> 5) << 6) | (x >> 5);
+        var chunkIndex = Array.FindIndex(Stage.Chunks, value => value == chunk);
+        if (chunkIndex < 0)
+            return false;
+
+        CHK_ShowVillagers.Checked = true;
+        CHK_AllHeights.Checked = false;
+        var clampedY = Math.Clamp((int)y, (int)NUD_Height.Minimum, (int)NUD_Height.Maximum);
+        NUD_Height.Value = clampedY;
+        CB_Chunk.SelectedIndex = chunkIndex;
+        if (CB_Interior.SelectedIndex >= 0)
+            CB_Interior.SelectedIndex = -1;
+        Chunk = chunk;
+        BindInteriors(0);
+        if (CB_Interior.Items.Count > 0)
+            CB_Interior.SelectedIndex = -1;
+        Loading = false;
+        LoadParts(false);
+        L_Coordinates.Text = $"Villager home — X: {x}  Y: {y}  Z: {z}";
+        PB_Map.Invalidate();
+        return true;
+    }
+
     public void RefreshLanguage()
     {
         var area = CB_Area.SelectedIndex;
@@ -432,22 +470,47 @@ public partial class MapEditor : UserControl
                 g.DrawImage(image, new Rectangle(rect.X + (rect.Width - size) / 2, rect.Y + (rect.Height - size) / 2, size, size));
             }
         }
-        if (CHK_ShowVillagers.Checked && SAV != null)
+        if (CHK_ShowVillagers.Checked && SAV != null && SelectedArea >= 0 && SelectedArea < SAV.StageIds.Length)
         {
-            foreach (var villager in SAV.Common.Villagers.Where(v => !v.IsEmpty && v.Home.Type != 0 &&
+            var villagers = SAV.Common.Villagers.Where(v => !v.IsEmpty && v.Home.Type != 0 &&
                 v.Home.StageId == SAV.StageIds[SelectedArea] && v.Home.BlockX >= x0 && v.Home.BlockX < x0 + 32 &&
                 v.Home.BlockZ >= z0 && v.Home.BlockZ < z0 + 32 &&
-                (CHK_AllHeights.Checked || v.Home.BlockY == layer)))
+                (CHK_AllHeights.Checked || v.Home.BlockY == layer))
+                .GroupBy(v => (v.Home.BlockX, v.Home.BlockY, v.Home.BlockZ));
+            foreach (var group in villagers)
             {
-                var sprite = VillagerSprite.GetVillagerSprite(villager.Index);
-                if (sprite == null)
-                    continue;
-                const int size = 20;
-                var marker = new Rectangle(map.X + (villager.Home.BlockX - x0) * CellSize + (CellSize - size) / 2,
-                    map.Y + (villager.Home.BlockZ - z0) * CellSize + (CellSize - size) / 2, size, size);
-                g.DrawImage(sprite, marker);
-                using var outline = new Pen(Color.DarkGreen, 2);
-                g.DrawEllipse(outline, marker);
+                var residents = group.OrderBy(v => v.Index).ToArray();
+                var anchorX = map.X + (group.Key.BlockX - x0) * CellSize + CellSize / 2;
+                var anchorY = map.Y + (group.Key.BlockZ - z0) * CellSize + CellSize / 2;
+                const int spriteSize = 28;
+                const int step = 28;
+                var columns = Math.Min(3, residents.Length);
+                var rows = (int)Math.Ceiling(residents.Length / 3d);
+                var originX = anchorX - (columns * step) / 2;
+                var originY = anchorY - (rows * step) / 2;
+                using var back = new SolidBrush(Color.FromArgb(225, Color.White));
+                using var border = new Pen(Color.DarkGreen, 2);
+                var groupRect = new Rectangle(originX - 3, originY - 3, columns * step + 6, rows * step + 6);
+                g.FillRectangle(back, groupRect);
+                g.DrawRectangle(border, groupRect);
+                for (int i = 0; i < residents.Length; i++)
+                {
+                    var sprite = VillagerSprite.GetVillagerSprite(residents[i].Index);
+                    if (sprite == null)
+                        continue;
+                    var col = i % 3;
+                    var row = i / 3;
+                    var marker = new Rectangle(originX + col * step, originY + row * step, spriteSize, spriteSize);
+                    g.DrawImage(sprite, marker);
+                }
+                if (residents.Length > 1)
+                {
+                    var badge = new Rectangle(groupRect.Right - 15, groupRect.Top - 7, 22, 18);
+                    using var badgeFill = new SolidBrush(Color.DarkGreen);
+                    g.FillEllipse(badgeFill, badge);
+                    TextRenderer.DrawText(g, residents.Length.ToString(), Font, badge, Color.White,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                }
             }
         }
         if (SelectedPart != null && IsVisible(SelectedPart))
@@ -478,15 +541,36 @@ public partial class MapEditor : UserControl
         if (!GetMapPosition(e.Location, out var x, out var z))
             return;
         var layer = (int)NUD_Height.Value;
-        var villager = CHK_ShowVillagers.Checked ? SAV?.Common.Villagers.FirstOrDefault(v => !v.IsEmpty &&
-            v.Home.Type != 0 && v.Home.StageId == SAV.StageIds[SelectedArea] && v.Home.BlockX == x && v.Home.BlockZ == z &&
-            (CHK_AllHeights.Checked || v.Home.BlockY == layer)) : null;
-        if (villager != null)
+        var groups = CHK_ShowVillagers.Checked && SAV != null && SelectedArea >= 0 && SelectedArea < SAV.StageIds.Length
+            ? SAV.Common.Villagers.Where(v => !v.IsEmpty && v.Home.Type != 0 && v.Home.StageId == SAV.StageIds[SelectedArea] &&
+                v.Home.BlockX >= (Chunk & 63) * 32 && v.Home.BlockX < (Chunk & 63) * 32 + 32 &&
+                v.Home.BlockZ >= (Chunk >> 6) * 32 && v.Home.BlockZ < (Chunk >> 6) * 32 + 32 &&
+                (CHK_AllHeights.Checked || v.Home.BlockY == layer))
+                .GroupBy(v => (v.Home.BlockX, v.Home.BlockY, v.Home.BlockZ)).ToArray()
+            : [];
+        var map = MapRectangle;
+        var x0 = (Chunk & 63) * 32;
+        var z0 = (Chunk >> 6) * 32;
+        var hovered = groups.FirstOrDefault(group =>
+        {
+            var residents = group.Count();
+            const int step = 28;
+            var columns = Math.Min(3, residents);
+            var rows = (int)Math.Ceiling(residents / 3d);
+            var anchorX = map.X + (group.Key.BlockX - x0) * CellSize + CellSize / 2;
+            var anchorY = map.Y + (group.Key.BlockZ - z0) * CellSize + CellSize / 2;
+            var originX = anchorX - (columns * step) / 2;
+            var originY = anchorY - (rows * step) / 2;
+            var rect = new Rectangle(originX - 3, originY - 3, columns * step + 6, rows * step + 6);
+            return rect.Contains(e.Location);
+        });
+        var villagers = hovered?.OrderBy(v => v.Index).ToArray() ?? groups
+            .FirstOrDefault(group => group.Key.BlockX == x && group.Key.BlockZ == z)?.OrderBy(v => v.Index).ToArray() ?? [];
+        if (villagers.Length != 0)
         {
             var names = GameInfo.Strings.villagerlist;
-            var name = (uint)villager.Index < names.Length && names[villager.Index].Length != 0
-                ? names[villager.Index] : $"Villager {villager.Index:D4}";
-            L_Coordinates.Text = $"{name} — X: {villager.Home.BlockX}  Y: {villager.Home.BlockY}  Z: {villager.Home.BlockZ}";
+            var details = villagers.Select(v => $"{((uint)v.Index < names.Length && names[v.Index].Length != 0 ? names[v.Index] : $"Villager {v.Index:D4}")} (Y {v.Home.BlockY}, Home ID {v.Home.UniqueId})");
+            L_Coordinates.Text = string.Join("  |  ", details) + $"     X: {villagers[0].Home.BlockX}  Z: {villagers[0].Home.BlockZ}";
         }
         else
         {

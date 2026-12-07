@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -21,6 +21,7 @@ public partial class Main : Form
     public Main()
     {
         InitializeComponent();
+        Editor_Villagers.NavigateToHomeRequested += NavigateToVillagerHome;
         CB_Inventory.SelectedIndex = 0;
         Menu_Language.SelectedIndex = GameLanguage.GetLanguageIndex(GameInfo.CurrentLanguage);
         foreach (var arg in Environment.GetCommandLineArgs().AsSpan(1))
@@ -28,6 +29,19 @@ public partial class Main : Form
             if (Directory.Exists(arg) || File.Exists(arg))
                 TryOpen(arg);
         }
+    }
+
+
+    private void NavigateToVillagerHome(int areaId, short x, short y, short z)
+    {
+        if (SAV == null)
+            return;
+        if (!Editor_Map.NavigateToHome(areaId, x, y, z))
+        {
+            MessageBox.Show(this, "The villager home coordinates are not part of an available map area.", "Map", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        TC_Editor.SelectedIndex = 3;
     }
 
     private bool HasChanges => SAV != null && (SAV.IsEdited || TB_Name.Text != SAV.Common.PlayerName || HasSlotChanges || HasCoinsChanges || Editor_Villagers.HasChanges || Editor_Map.HasChanges || Editor_Skills.HasChanges || Editor_Reactions.HasChanges || Editor_Flags.HasChanges);

@@ -25,6 +25,7 @@ partial class VillagerEditor
         var friendship = new Label();
         var home = new Label();
         var set = new Button();
+        B_GoToMap = new Button();
         TB_Search = new TextBox();
         CB_Area = new ComboBox();
         LB_Villagers = new ListBox();
@@ -84,7 +85,7 @@ partial class VillagerEditor
         split.Panel1.Controls.Add(L_Count);
         GB_Details.Name = "GB_Details";
         GB_Details.Dock = DockStyle.Top;
-        GB_Details.Height = 466;
+        GB_Details.Height = 510;
         GB_Details.Text = "Villager";
         GB_Details.Enabled = false;
         PB_Villager.Name = "PB_Villager";
@@ -117,7 +118,13 @@ partial class VillagerEditor
         home.Location = new Point(16, 348);
         L_Home.Location = new Point(16, 373);
         L_Home.Size = new Size(310, 75);
-        GB_Details.Controls.AddRange([PB_Villager, L_Index, friendship, NUD_Friendship, CHK_NameConversation, set, L_Gifts, home, L_Home]);
+        B_GoToMap.Name = "B_GoToMap";
+        B_GoToMap.Text = "Zur Map";
+        B_GoToMap.Location = new Point(16, 455);
+        B_GoToMap.Size = new Size(110, 30);
+        B_GoToMap.Enabled = false;
+        B_GoToMap.Click += B_GoToMap_Click;
+        GB_Details.Controls.AddRange([PB_Villager, L_Index, friendship, NUD_Friendship, CHK_NameConversation, set, L_Gifts, home, L_Home, B_GoToMap]);
         split.Panel2.AutoScroll = true;
         split.Panel2.Padding = new Padding(12, 0, 0, 0);
         split.Panel2.Controls.Add(GB_Details);
@@ -147,4 +154,5 @@ partial class VillagerEditor
     private Label L_Gifts = null!;
     private Label L_Home = null!;
     private Label L_Count = null!;
+    private Button B_GoToMap = null!;
 }
