@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -10,6 +10,7 @@ partial class MapEditor
     private ComboBox CB_Interior = null!;
     private Button B_Interiors = null!;
     private CheckBox CHK_VisibleOnly = null!;
+    private CheckBox CHK_ShowVillagers = null!;
 
     protected override void Dispose(bool disposing)
     {
@@ -58,6 +59,7 @@ partial class MapEditor
         CB_Interior = new ComboBox();
         B_Interiors = new Button();
         CHK_VisibleOnly = new CheckBox();
+        CHK_ShowVillagers = new CheckBox();
         var interior = new Label();
         SuspendLayout();
         filters.Dock = DockStyle.Top;
@@ -118,10 +120,16 @@ partial class MapEditor
         CHK_VisibleOnly.Location = new Point(600, 38);
         CHK_VisibleOnly.Size = new Size(180, 24);
         CHK_VisibleOnly.CheckedChanged += View_Changed;
+        CHK_ShowVillagers.Name = "CHK_ShowVillagers";
+        CHK_ShowVillagers.Text = "Show villagers";
+        CHK_ShowVillagers.Checked = true;
+        CHK_ShowVillagers.Location = new Point(745, 70);
+        CHK_ShowVillagers.Size = new Size(140, 24);
+        CHK_ShowVillagers.CheckedChanged += View_Changed;
         L_Count.Location = new Point(4, 103);
         L_Count.Size = new Size(880, 20);
         L_Count.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-        filters.Controls.AddRange([area, CB_Area, chunk, CB_Chunk, height, NUD_Height, CHK_AllHeights, search, TB_Search, interior, CB_Interior, B_Interiors, CHK_VisibleOnly, L_Count]);
+        filters.Controls.AddRange([area, CB_Area, chunk, CB_Chunk, height, NUD_Height, CHK_AllHeights, search, TB_Search, interior, CB_Interior, B_Interiors, CHK_VisibleOnly, CHK_ShowVillagers, L_Count]);
         split.Dock = DockStyle.Fill;
         split.Size = new Size(920, 550);
         split.SplitterDistance = 550;

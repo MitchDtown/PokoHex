@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -432,6 +432,24 @@ public partial class MapEditor : UserControl
                 g.DrawImage(image, new Rectangle(rect.X + (rect.Width - size) / 2, rect.Y + (rect.Height - size) / 2, size, size));
             }
         }
+        if (CHK_ShowVillagers.Checked && SAV != null)
+        {
+            foreach (var villager in SAV.Common.Villagers.Where(v => !v.IsEmpty && v.Home.Type != 0 &&
+                v.Home.StageId == SAV.StageIds[SelectedArea] && v.Home.BlockX >= x0 && v.Home.BlockX < x0 + 32 &&
+                v.Home.BlockZ >= z0 && v.Home.BlockZ < z0 + 32 &&
+                (CHK_AllHeights.Checked || v.Home.BlockY == layer)))
+            {
+                var sprite = VillagerSprite.GetVillagerSprite(villager.Index);
+                if (sprite == null)
+                    continue;
+                const int size = 20;
+                var marker = new Rectangle(map.X + (villager.Home.BlockX - x0) * CellSize + (CellSize - size) / 2,
+                    map.Y + (villager.Home.BlockZ - z0) * CellSize + (CellSize - size) / 2, size, size);
+                g.DrawImage(sprite, marker);
+                using var outline = new Pen(Color.DarkGreen, 2);
+                g.DrawEllipse(outline, marker);
+            }
+        }
         if (SelectedPart != null && IsVisible(SelectedPart))
         {
             using var selected = new Pen(Color.RoyalBlue, 3);
@@ -457,8 +475,23 @@ public partial class MapEditor : UserControl
 
     private void PB_Map_MouseMove(object sender, MouseEventArgs e)
     {
-        if (GetMapPosition(e.Location, out var x, out var z))
+        if (!GetMapPosition(e.Location, out var x, out var z))
+            return;
+        var layer = (int)NUD_Height.Value;
+        var villager = CHK_ShowVillagers.Checked ? SAV?.Common.Villagers.FirstOrDefault(v => !v.IsEmpty &&
+            v.Home.Type != 0 && v.Home.StageId == SAV.StageIds[SelectedArea] && v.Home.BlockX == x && v.Home.BlockZ == z &&
+            (CHK_AllHeights.Checked || v.Home.BlockY == layer)) : null;
+        if (villager != null)
+        {
+            var names = GameInfo.Strings.villagerlist;
+            var name = (uint)villager.Index < names.Length && names[villager.Index].Length != 0
+                ? names[villager.Index] : $"Villager {villager.Index:D4}";
+            L_Coordinates.Text = $"{name} — X: {villager.Home.BlockX}  Y: {villager.Home.BlockY}  Z: {villager.Home.BlockZ}";
+        }
+        else
+        {
             L_Coordinates.Text = $"X: {x}  Y: {NUD_Height.Value}  Z: {z}     Click to select; right-click to position. Blue: selected. Green/red: pending footprint.";
+        }
     }
 
     private void PB_Map_MouseDown(object sender, MouseEventArgs e)
