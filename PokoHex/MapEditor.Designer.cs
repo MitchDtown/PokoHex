@@ -147,9 +147,12 @@ partial class MapEditor
         split.FixedPanel = FixedPanel.Panel2;
         mapSplit.Dock = DockStyle.Fill;
         mapSplit.Orientation = Orientation.Vertical;
-        mapSplit.SplitterDistance = 190;
+        // Set an initial size before assigning minimum panel sizes and splitter distance.
+        // Otherwise SplitContainer can throw ArgumentOutOfRangeException during startup.
+        mapSplit.Size = new Size(550, 550);
         mapSplit.Panel1MinSize = 125;
         mapSplit.Panel2MinSize = 160;
+        mapSplit.SplitterDistance = 190;
         villagerPanel.Dock = DockStyle.Fill;
         villagerHeader.Text = "Villagers";
         villagerHeader.Dock = DockStyle.Top;
