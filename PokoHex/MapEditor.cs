@@ -16,7 +16,9 @@ public partial class MapEditor : UserControl
     private int SelectedArea = -1;
     private int Chunk;
     private MapInterior? Interior => CB_Interior.SelectedItem as MapInterior;
+    private int HighlightedVillagerIndex = -1;
     private sealed record MapEntry(MapPart Part, string Text);
+    private sealed record VillagerMapEntry(Villager Villager, string Text);
 
     public MapEditor() => InitializeComponent();
 
@@ -30,12 +32,14 @@ public partial class MapEditor : UserControl
         Stage = null;
         SelectedPart = null;
         Loading = true;
+        HighlightedVillagerIndex = -1;
         TB_Search.Clear();
         BindAreas();
         CB_Area.SelectedIndex = save.StageIds.Length == 0 ? -1 : 0;
         SelectedArea = CB_Area.SelectedIndex;
         Loading = false;
         LoadArea();
+        LoadVillagers();
     }
 
     private static string GetAreaName(int area)
@@ -75,6 +79,7 @@ public partial class MapEditor : UserControl
 
         if (Stage == null)
             return false;
+
         var chunk = ((z >> 5) << 6) | (x >> 5);
         var chunkIndex = Array.FindIndex(Stage.Chunks, value => value == chunk);
         if (chunkIndex < 0)
@@ -122,6 +127,7 @@ public partial class MapEditor : UserControl
         NUD_Z.Value = z;
         CB_Direction.SelectedIndex = direction;
         Loading = false;
+        LoadVillagers();
         UpdatePreview();
     }
 
@@ -290,8 +296,191 @@ public partial class MapEditor : UserControl
 
     private void TB_Search_TextChanged(object sender, EventArgs e)
     {
-        if (!Loading && TrySaveChanges())
-            LoadParts(true);
+        if (Loading || !TrySaveChanges())
+            return;
+        LoadParts(true);
+        LoadVillagers();
+    }
+
+    private void LoadVillagers()
+    {
+        if (SAV == null)
+        {
+            LB_Villagers.DataSource = null;
+            L_VillagerCount.Text = "0 villagers";
+            return;
+        }
+
+        var wasLoading = Loading;
+        Loading = true;
+        var entries = SAV.Common.Villagers
+            .Where(v => !v.IsEmpty)
+            .Select(v =>
+            {
+                var name = GetVillagerName(v.Index);
+                var home = v.Home;
+                var location = home.Type == 0
+                    ? "No home assigned"
+                    : $"{GetAreaName(home.StageId)} · Home ID {home.UniqueId} · {home.BlockX}, {home.BlockY}, {home.BlockZ}";
+                return new VillagerMapEntry(v, $"{name} — {location}");
+            })
+            .Where(v => GetVillagerName(v.Villager.Index).Contains(TB_Search.Text.Trim(), StringComparison.CurrentCultureIgnoreCase))
+            .OrderBy(v => GetVillagerName(v.Villager.Index), StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(v => v.Villager.Index)
+            .ToArray();
+
+        var selected = HighlightedVillagerIndex;
+        if (selected >= 0 && !entries.Any(v => v.Villager.Index == selected))
+            HighlightedVillagerIndex = selected = -1;
+        LB_Villagers.DataSource = entries;
+        LB_Villagers.DisplayMember = nameof(VillagerMapEntry.Text);
+        LB_Villagers.SelectedIndex = Array.FindIndex(entries, v => v.Villager.Index == selected);
+        L_VillagerCount.Text = $"{entries.Length} of {SAV.Common.Villagers.Count(v => !v.IsEmpty)} villagers";
+        Loading = wasLoading;
+    }
+
+    private void LB_Villagers_SelectedIndexChanged(object sender, EventArgs e)
+    {
+        if (Loading || LB_Villagers.SelectedItem is not VillagerMapEntry entry)
+            return;
+        if (!TrySaveChanges())
+            return;
+
+        var home = entry.Villager.Home;
+        HighlightedVillagerIndex = entry.Villager.Index;
+        if (home.Type == 0 || home.BlockX < 0 || home.BlockY < 0 || home.BlockZ < 0)
+        {
+            L_Coordinates.Text = $"{GetVillagerName(entry.Villager.Index)} — no home assigned.";
+            PB_Map.Invalidate();
+            return;
+        }
+
+        if (!NavigateToHome(home.StageId, home.BlockX, home.BlockY, home.BlockZ))
+        {
+            L_Coordinates.Text = $"{GetVillagerName(entry.Villager.Index)} — home is not on an available map area.";
+            PB_Map.Invalidate();
+        }
+    }
+
+    private void LB_Villagers_DrawItem(object sender, DrawItemEventArgs e)
+    {
+        e.DrawBackground();
+        if (e.Index < 0 || LB_Villagers.Items[e.Index] is not VillagerMapEntry entry)
+            return;
+        var size = Math.Min(34, e.Bounds.Height - 4);
+        var image = VillagerSprite.GetVillagerSprite(entry.Villager.Index);
+        if (image != null)
+            e.Graphics.DrawImage(image, new Rectangle(e.Bounds.Left + 3, e.Bounds.Top + 2, size, size));
+        var bounds = new Rectangle(e.Bounds.Left + size + 8, e.Bounds.Top + 1, e.Bounds.Width - size - 10, e.Bounds.Height - 2);
+        TextRenderer.DrawText(e.Graphics, entry.Text, e.Font ?? LB_Villagers.Font, bounds, e.ForeColor,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+        e.DrawFocusRectangle();
+    }
+
+    private static string GetVillagerName(int index)
+    {
+        var names = GameInfo.Strings.villagerlist;
+        return (uint)index < names.Length && names[index].Length != 0
+            ? names[index]
+            : $"Pokémon {index:D4}";
+    }
+
+    private void TB_Search_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.KeyCode != Keys.Enter || Loading || SAV == null || string.IsNullOrWhiteSpace(TB_Search.Text))
+            return;
+
+        e.Handled = true;
+        e.SuppressKeyPress = true;
+        if (!TrySaveChanges())
+            return;
+
+        var term = TB_Search.Text.Trim();
+        var matches = SAV.Common.Villagers
+            .Where(v => !v.IsEmpty && v.Home.Type != 0 && v.Home.BlockX >= 0 && v.Home.BlockY >= 0 && v.Home.BlockZ >= 0)
+            .Where(v => GetVillagerName(v.Index).Contains(term, StringComparison.CurrentCultureIgnoreCase))
+            .Select(v => new VillagerMapEntry(v,
+                $"{GetVillagerName(v.Index)} — {GetAreaName(v.Home.StageId)} — Home ID {v.Home.UniqueId} — " +
+                $"X: {v.Home.BlockX}, Y: {v.Home.BlockY}, Z: {v.Home.BlockZ}"))
+            .OrderBy(v => string.Equals(GetVillagerName(v.Villager.Index), term, StringComparison.CurrentCultureIgnoreCase) ? 0 :
+                GetVillagerName(v.Villager.Index).StartsWith(term, StringComparison.CurrentCultureIgnoreCase) ? 1 : 2)
+            .ThenBy(v => GetVillagerName(v.Villager.Index), StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(v => v.Villager.Home.StageId)
+            .ThenBy(v => v.Villager.Home.UniqueId)
+            .ToArray();
+
+        if (matches.Length == 0)
+        {
+            MessageBox.Show(this, $"No Pokémon with a home matching ‘{term}’ were found.",
+                "Pokémon search", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        var selected = matches.Length == 1 ? 0 : SelectVillagerHome(matches);
+        if (selected < 0)
+            return;
+
+        var villager = matches[selected].Villager;
+        HighlightedVillagerIndex = villager.Index;
+        var listIndex = Array.FindIndex((VillagerMapEntry[])LB_Villagers.DataSource!, v => v.Villager.Index == villager.Index);
+        if (listIndex >= 0)
+        {
+            var wasLoading = Loading;
+            Loading = true;
+            LB_Villagers.SelectedIndex = listIndex;
+            Loading = wasLoading;
+        }
+
+        var home = villager.Home;
+        if (!NavigateToHome(home.StageId, home.BlockX, home.BlockY, home.BlockZ))
+        {
+            MessageBox.Show(this, "The selected Pokémon home is not part of an available map area.",
+                "Pokémon search", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private int SelectVillagerHome(VillagerMapEntry[] matches)
+    {
+        using var dialog = new Form
+        {
+            Text = "Select Pokémon home",
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false,
+            ClientSize = new Size(620, 300)
+        };
+        var list = new ListBox
+        {
+            Dock = DockStyle.Fill,
+            IntegralHeight = false,
+            HorizontalScrollbar = true
+        };
+        list.Items.AddRange(matches.Select(v => (object)v.Text).ToArray());
+        list.SelectedIndex = 0;
+        var buttons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 44,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(8, 4, 8, 4)
+        };
+        var go = new Button { Text = "Go to map", AutoSize = true, DialogResult = DialogResult.OK };
+        var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
+        list.SelectedIndexChanged += (_, _) => go.Enabled = list.SelectedIndex >= 0;
+        list.DoubleClick += (_, _) =>
+        {
+            if (list.SelectedIndex >= 0)
+                dialog.DialogResult = DialogResult.OK;
+        };
+        buttons.Controls.Add(cancel);
+        buttons.Controls.Add(go);
+        dialog.Controls.Add(list);
+        dialog.Controls.Add(buttons);
+        dialog.AcceptButton = go;
+        dialog.CancelButton = cancel;
+        return dialog.ShowDialog(this) == DialogResult.OK ? list.SelectedIndex : -1;
     }
 
     private void View_Changed(object sender, EventArgs e)
@@ -502,6 +691,11 @@ public partial class MapEditor : UserControl
                     var row = i / 3;
                     var marker = new Rectangle(originX + col * step, originY + row * step, spriteSize, spriteSize);
                     g.DrawImage(sprite, marker);
+                    if (residents[i].Index == HighlightedVillagerIndex)
+                    {
+                        using var highlight = new Pen(Color.Gold, 3);
+                        g.DrawRectangle(highlight, Rectangle.Inflate(marker, 2, 2));
+                    }
                 }
                 if (residents.Length > 1)
                 {

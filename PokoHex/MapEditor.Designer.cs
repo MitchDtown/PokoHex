@@ -11,6 +11,8 @@ partial class MapEditor
     private Button B_Interiors = null!;
     private CheckBox CHK_VisibleOnly = null!;
     private CheckBox CHK_ShowVillagers = null!;
+    private ListBox LB_Villagers = null!;
+    private Label L_VillagerCount = null!;
 
     protected override void Dispose(bool disposing)
     {
@@ -28,6 +30,9 @@ partial class MapEditor
         var height = new Label();
         var search = new Label();
         var split = new SplitContainer();
+        var mapSplit = new SplitContainer();
+        var villagerPanel = new Panel();
+        var villagerHeader = new Label();
         var details = new Panel();
         var x = new Label();
         var y = new Label();
@@ -60,6 +65,8 @@ partial class MapEditor
         B_Interiors = new Button();
         CHK_VisibleOnly = new CheckBox();
         CHK_ShowVillagers = new CheckBox();
+        LB_Villagers = new ListBox();
+        L_VillagerCount = new Label();
         var interior = new Label();
         SuspendLayout();
         filters.Dock = DockStyle.Top;
@@ -101,7 +108,9 @@ partial class MapEditor
         TB_Search.Name = "TB_Search";
         TB_Search.Location = new Point(366, 38);
         TB_Search.Size = new Size(220, 23);
+        TB_Search.PlaceholderText = "Object or Pokémon name";
         TB_Search.TextChanged += TB_Search_TextChanged;
+        TB_Search.KeyDown += TB_Search_KeyDown;
         interior.Text = "Interior:";
         interior.Location = new Point(4, 77);
         interior.Size = new Size(62, 20);
@@ -136,13 +145,43 @@ partial class MapEditor
         split.Panel1MinSize = 280;
         split.Panel2MinSize = 350;
         split.FixedPanel = FixedPanel.Panel2;
+        mapSplit.Dock = DockStyle.Fill;
+        mapSplit.Orientation = Orientation.Vertical;
+        mapSplit.SplitterDistance = 190;
+        mapSplit.Panel1MinSize = 125;
+        mapSplit.Panel2MinSize = 160;
+        villagerPanel.Dock = DockStyle.Fill;
+        villagerHeader.Text = "Villagers";
+        villagerHeader.Dock = DockStyle.Top;
+        villagerHeader.Height = 26;
+        villagerHeader.TextAlign = ContentAlignment.MiddleLeft;
+        villagerHeader.Padding = new Padding(4, 0, 0, 0);
+        villagerHeader.Font = new Font(SystemFonts.DefaultFont, FontStyle.Bold);
+        LB_Villagers.Name = "LB_Villagers";
+        LB_Villagers.Dock = DockStyle.Fill;
+        LB_Villagers.IntegralHeight = false;
+        LB_Villagers.DrawMode = DrawMode.OwnerDrawFixed;
+        LB_Villagers.ItemHeight = 42;
+        LB_Villagers.HorizontalScrollbar = true;
+        LB_Villagers.DrawItem += LB_Villagers_DrawItem;
+        LB_Villagers.SelectedIndexChanged += LB_Villagers_SelectedIndexChanged;
+        L_VillagerCount.Name = "L_VillagerCount";
+        L_VillagerCount.Dock = DockStyle.Bottom;
+        L_VillagerCount.Height = 24;
+        L_VillagerCount.TextAlign = ContentAlignment.MiddleLeft;
+        L_VillagerCount.Padding = new Padding(4, 0, 0, 0);
+        villagerPanel.Controls.Add(LB_Villagers);
+        villagerPanel.Controls.Add(L_VillagerCount);
+        villagerPanel.Controls.Add(villagerHeader);
+        mapSplit.Panel1.Controls.Add(villagerPanel);
         PB_Map.Name = "PB_Map";
         PB_Map.Dock = DockStyle.Fill;
         PB_Map.Paint += PB_Map_Paint;
         PB_Map.MouseMove += PB_Map_MouseMove;
         PB_Map.MouseDown += PB_Map_MouseDown;
         PB_Map.Resize += View_Changed;
-        split.Panel1.Controls.Add(PB_Map);
+        mapSplit.Panel2.Controls.Add(PB_Map);
+        split.Panel1.Controls.Add(mapSplit);
         LB_Parts.Name = "LB_Parts";
         LB_Parts.Dock = DockStyle.Top;
         LB_Parts.Height = 128;
